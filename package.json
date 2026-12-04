@@ -1,0 +1,27 @@
+{
+  "name": "testing-framework",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:api": "playwright test --project=smoke --project=integration --project=e2e --project=regression",
+    "test:api:smoke": "playwright test --project=smoke",
+    "test:api:integration": "playwright test --project=integration",
+    "test:api:e2e": "playwright test --project=e2e",
+    "test:api:regression": "playwright test --project=regression",
+    "test:api:service": "playwright test --project=services",
+    "test:api:performance": "playwright test --project=performance",
+    "report:api": "playwright show-report reports/api/html"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "typescript": "^5.9.2",
+    "zod": "^4.6.7"
+  }
+}

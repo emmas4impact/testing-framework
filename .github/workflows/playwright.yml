@@ -1,0 +1,95 @@
+name: Playwright Tests
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+permissions:
+  contents: read
+jobs:
+  test:
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@v7
+      with:
+        node-version: lts/*
+    - name: Install dependencies
+      run: npm ci
+    - name: Install Playwright Browsers
+      run: npx playwright install --with-deps
+    - name: Run Playwright browser tests
+      env:
+        PLAYWRIGHT_HTML_OUTPUT_DIR: reports/browser/html
+      run: npx playwright test --project=chromium --project=firefox --project=webkit --workers=1 --pass-with-no-tests
+    - uses: actions/upload-artifact@v7
+      if: ${{ !cancelled() }}
+      with:
+        name: playwright-report
+        path: reports/browser/html/
+        retention-days: 30
+
+  realestate-api:
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_USER: playwright
+      POSTGRES_PASSWORD: local-test-password
+      POSTGRES_DB: realestate_test
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Check out the Real Estate backend
+      uses: actions/checkout@v7
+      with:
+        repository: emmas4impact/Realestate-backend
+        ref: 1714f1a2a28d8222c0cd125ae87ad6f14c8c0335
+        path: realestate-backend
+        persist-credentials: false
+    - uses: actions/setup-node@v7
+      with:
+        node-version: '22'
+    - name: Run backend Vitest suites
+      working-directory: realestate-backend
+      run: |
+        npm ci
+        npm run build --workspace @realestate/shared
+        npm test
+    - name: Start backend services
+      working-directory: realestate-backend
+      run: |
+        touch .env
+        docker compose --env-file .env --env-file IMAGE_VERSION up -d --build
+        for port in 5001 5002 5003 5004 5005 5006 5007 5010; do
+          curl --fail --silent --show-error --max-time 5 --retry 30 --retry-all-errors --retry-delay 2 \
+            "http://127.0.0.1:$port/health" > /dev/null
+        done
+        for route in health properties inventories prices listings; do
+          curl --fail --silent --show-error --max-time 5 --retry 30 --retry-all-errors --retry-delay 2 \
+            "http://127.0.0.1:5010/$route" > /dev/null
+        done
+    - name: Run API functional and direct service tests
+      run: |
+        npm ci
+        npm run typecheck
+        npx playwright test \
+          --project=smoke --project=integration --project=e2e --project=regression --project=services
+    - uses: actions/upload-artifact@v7
+      if: ${{ !cancelled() }}
+      with:
+        name: playwright-api-report
+        path: reports/api/html/
+        if-no-files-found: ignore
+        retention-days: 30
+    - name: Collect backend logs on failure
+      if: ${{ failure() && hashFiles('realestate-backend/.env') != '' }}
+      working-directory: realestate-backend
+      run: docker compose --env-file .env --env-file IMAGE_VERSION logs --no-color
+    - name: Stop backend services
+      if: ${{ always() && hashFiles('realestate-backend/.env') != '' }}
+      working-directory: realestate-backend
+      run: docker compose --env-file .env --env-file IMAGE_VERSION down -v

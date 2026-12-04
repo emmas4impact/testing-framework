@@ -1,0 +1,16 @@
+
+# Local configuration
+/.env
+/.env.*
+!/.env.example
+
+# Playwright
+node_modules/
+/reports/
+/test-results/
+/playwright-report/
+/playwright-api-report/
+/api-test-results/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
