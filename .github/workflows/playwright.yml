@@ -59,16 +59,25 @@ jobs:
         npm ci
         npm run build --workspace @realestate/shared
         npm test
-    - name: Start backend services
+    - name: Initialize the database
       working-directory: realestate-backend
       run: |
         touch .env
+        docker compose --env-file .env --env-file IMAGE_VERSION up -d --wait postgres
+        export DATABASE_URL="postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB}"
+        # The pinned backend shares a migration journal for tenants and users.
+        # Apply the older tenants migration before the newer users migration.
+        npm run db:migrate --workspace @realestate/tenants-service
+        npm run db:migrate --workspace @realestate/users-service
+    - name: Start backend services
+      working-directory: realestate-backend
+      run: |
         docker compose --env-file .env --env-file IMAGE_VERSION up -d --build
         for port in 5001 5002 5003 5004 5005 5006 5007 5010; do
           curl --fail --silent --show-error --max-time 5 --retry 30 --retry-all-errors --retry-delay 2 \
             "http://127.0.0.1:$port/health" > /dev/null
         done
-        for route in health properties inventories prices listings; do
+        for route in health properties inventories prices listings tenants; do
           curl --fail --silent --show-error --max-time 5 --retry 30 --retry-all-errors --retry-delay 2 \
             "http://127.0.0.1:5010/$route" > /dev/null
         done
